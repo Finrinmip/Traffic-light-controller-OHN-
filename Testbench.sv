@@ -1,4 +1,5 @@
 `timescale 1ns/1ps
+
 module traffic_light_tb;
 
     //Declaring testbench signals
@@ -51,74 +52,62 @@ module traffic_light_tb;
         end
     end
 
+        task automatic check_lights(
+    input [5:0] expected,
+    input integer state_num,
+    input integer cycle_num
+);
+    reg [5:0] actual;
+    begin
+        actual = {a_red, a_yellow, a_green,
+                  b_red, b_yellow, b_green};
+
+        if (actual !== expected) begin
+            $display("FAIL: S%0d, cycle %0d: got %b, expected %b",
+                     state_num, cycle_num, actual, expected);
+            $fatal(1);
+        end
+    end
+endtask
+
+task automatic check_phase(
+    input [5:0] expected,
+    input integer cycles,
+    input integer state_num
+);
+    integer i;
+    begin
+        // Check the outputs once during every clock cycle of this state.
+        for (i = 1; i <= cycles; i = i + 1) begin
+            @(negedge clk);
+            #1;
+            check_lights(expected, state_num, i);
+        end
+
+        // The next rising edge should move the FSM to the next state.
+        @(posedge clk);
+        #1;
+
+        $display("PASS: S%0d outputs stayed correct for %0d cycles",
+                 state_num, cycles);
+    end
+endtask
     // Apply reset and test the sequence
     initial begin
+		reset = 1;
+      
+		repeat (2) @(posedge clk);
+		#1 reset = 0;
 
-        reset = 1;
-
-        // Hold reset through two rising clock edges
-        repeat (2) @(posedge clk);
-        #1 reset = 0;
-
-        // S1: Road A Green, Road B Red
-        if (a_green && b_red)
-            $display("PASS: S1 - Road A Green");
-        else begin
-            $display("FAIL: S1");
-            $finish;
+	check_phase(6'b001100, 100, 1);
+	check_phase(6'b010100, 30, 2);
+	check_phase(6'b100001, 100, 3);
+	check_phase(6'b100010, 30, 4);
+	
+	check_lights(6'b001100, 1, 0);
+		
+	$display("ALL TESTS COMPLETED.");
+    $finish;
         end
-
-        // Wait 100 clock cycles
-        repeat (100) @(posedge clk);
-        #1;
-
-        // S2: Road A Yellow, Road B Red
-        if (a_yellow && b_red)
-            $display("PASS: S2 - Road A Yellow");
-        else begin
-            $display("FAIL: S2");
-            $finish;
-        end
-
-        // Wait 30 clock cycles
-        repeat (30) @(posedge clk);
-        #1;
-
-        // S3: Road A Red, Road B Green
-        if (a_red && b_green)
-            $display("PASS: S3 - Road B Green");
-        else begin
-            $display("FAIL: S3");
-            $finish;
-        end
-
-        // Wait 100 clock cycles
-        repeat (100) @(posedge clk);
-        #1;
-
-        // S4: Road A Red, Road B Yellow
-        if (a_red && b_yellow)
-            $display("PASS: S4 - Road B Yellow");
-        else begin
-            $display("FAIL: S4");
-            $finish;
-        end
-
-        // Wait 30 clock cycles
-        repeat (30) @(posedge clk);
-        #1;
-
-        // Check that the sequence repeats
-        if (a_green && b_red)
-            $display("PASS: Sequence repeated - Back to S1");
-        else begin
-            $display("FAIL: Sequence did not repeat");
-            $finish;
-        end
-
-        $display("ALL TESTS COMPLETED.");
-        $finish;
-
-    end
 
 endmodule
